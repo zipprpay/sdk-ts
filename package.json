@@ -1,0 +1,49 @@
+{
+  "name": "@zippr/x402-stellar-sdk",
+  "version": "0.1.0",
+  "description": "Pay x402 (HTTP 402 Payment Required) requests from a Stellar account and get the payment status back.",
+  "keywords": ["x402", "stellar", "soroban", "usdc", "payments", "http-402", "sdk"],
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "src", "examples"],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "check:package": "publint && attw --pack .",
+    "prepare": "tsup",
+    "prepack": "tsup"
+  },
+  "dependencies": {
+    "@x402/core": "~2.32.0",
+    "@x402/stellar": "~2.32.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@stellar/stellar-sdk": "^17.4.0",
+    "@types/node": "^22.20.7",
+    "publint": "^0.3.25",
+    "tsup": "^9.0.0",
+    "typescript": "~5.9.3"
+  }
+}
