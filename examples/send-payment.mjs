@@ -3,7 +3,7 @@
 //   npm run build
 //   STELLAR_PRIVATE_KEY=S... RESOURCE_SERVER_URL=http://localhost:4000 \
 //     node examples/send-payment.mjs alice@example.com 0.01
-import { sendPayment } from '@zippr/x402-stellar-sdk';
+import { sendPayment } from '@zippr/agent-sdk';
 
 const { STELLAR_PRIVATE_KEY, RESOURCE_SERVER_URL, ENDPOINT_PATH, STELLAR_RPC_URL } = process.env;
 const [recipient, amount, memo = 'SDK example'] = process.argv.slice(2);

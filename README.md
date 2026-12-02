@@ -1,4 +1,4 @@
-# @zippr/x402-stellar-sdk
+# @zippr/agent-sdk
 
 Pay [x402](https://www.x402.org/) (`402 Payment Required`) requests from a Stellar account and get the
 payment status back.
@@ -24,21 +24,21 @@ npm pack
 Then, in your app, install the tarball with your package manager:
 
 ```bash
-npm install /path/to/zippr-x402-stellar-sdk-0.1.0.tgz
+npm install /path/to/zippr-agent-sdk-0.1.0.tgz
 ```
 
 ```bash
-yarn add @zippr/x402-stellar-sdk@file:/path/to/zippr-x402-stellar-sdk-0.1.0.tgz
+yarn add @zippr/agent-sdk@file:/path/to/zippr-agent-sdk-0.1.0.tgz
 ```
 
 ```bash
-pnpm add /path/to/zippr-x402-stellar-sdk-0.1.0.tgz
+pnpm add /path/to/zippr-agent-sdk-0.1.0.tgz
 ```
 
 ## Send a payment
 
 ```ts
-import { sendPayment } from '@zippr/x402-stellar-sdk';
+import { sendPayment } from '@zippr/agent-sdk';
 
 const result = await sendPayment({
   payer: process.env.STELLAR_PRIVATE_KEY!, // the Stellar account that pays
@@ -56,7 +56,7 @@ if (result.status === 'completed') {
 }
 ```
 
-CommonJS works too: `const { sendPayment } = require('@zippr/x402-stellar-sdk');`
+CommonJS works too: `const { sendPayment } = require('@zippr/agent-sdk');`
 
 The promise resolves once the outcome is known. The functions **never throw** and **never retry**, so one call
 signs at most one payment.
@@ -136,7 +136,7 @@ Instead of a secret key, `payer` can be any object that signs Soroban authorizat
 wallet or signing service:
 
 ```ts
-import type { ClientStellarSigner } from '@zippr/x402-stellar-sdk';
+import type { ClientStellarSigner } from '@zippr/agent-sdk';
 
 const payer: ClientStellarSigner = {
   address: 'G...',
@@ -147,7 +147,7 @@ const payer: ClientStellarSigner = {
 ## Any x402 resource
 
 ```ts
-import { payX402Request } from '@zippr/x402-stellar-sdk';
+import { payX402Request } from '@zippr/agent-sdk';
 
 const result = await payX402Request<{ message: string }>({
   payer: process.env.STELLAR_PRIVATE_KEY!,
@@ -173,7 +173,7 @@ with one addition: `not_required` when the server answers successfully without a
 
 ```ts
 import 'server-only';
-import { sendPayment as pay } from '@zippr/x402-stellar-sdk';
+import { sendPayment as pay } from '@zippr/agent-sdk';
 import type { Draft } from './flow';
 
 export type PaymentOutcome = { ok: true; voucherCode: string } | { ok: false; error: string };

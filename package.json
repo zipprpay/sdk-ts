@@ -1,5 +1,5 @@
 {
-  "name": "@zippr/x402-stellar-sdk",
+  "name": "@zippr/agent-sdk",
   "version": "0.1.0",
   "description": "Pay x402 (HTTP 402 Payment Required) requests from a Stellar account and get the payment status back.",
   "keywords": ["x402", "stellar", "soroban", "usdc", "payments", "http-402", "sdk"],
