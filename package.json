@@ -1,9 +1,25 @@
 {
-  "name": "@zippr/agent-sdk",
+  "name": "@zipprpay/agent-sdk",
   "version": "0.1.0",
   "description": "Pay x402 (HTTP 402 Payment Required) requests from a Stellar account and get the payment status back.",
-  "keywords": ["x402", "stellar", "soroban", "usdc", "payments", "http-402", "sdk"],
-  "license": "UNLICENSED",
+  "keywords": [
+    "x402",
+    "stellar",
+    "soroban",
+    "usdc",
+    "payments",
+    "http-402",
+    "sdk"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://www.zipprpay.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zipprpay/agent-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zipprpay/agent-sdk/issues"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -21,7 +37,11 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "src", "examples"],
+  "files": [
+    "dist",
+    "src",
+    "examples"
+  ],
   "sideEffects": false,
   "engines": {
     "node": ">=22.12.0"

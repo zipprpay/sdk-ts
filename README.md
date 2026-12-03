@@ -1,216 +1,276 @@
-# @zippr/agent-sdk
+# @zipprpay/agent-sdk
 
-Pay [x402](https://www.x402.org/) (`402 Payment Required`) requests from a Stellar account and get the
-payment status back.
+Send payments from a Stellar account over [x402](https://www.x402.org/), the HTTP `402 Payment Required`
+protocol, and get a clear payment status back.
 
-- `sendPayment()` sends a payment through the Zippr payment service and returns the status, voucher code and
-  transaction hash.
-- `payX402Request()` pays for any x402 v2 resource that accepts USDC on Stellar.
+- **`sendPayment()`** sends USDC to an email address or phone number through the ZipprPay payment service, and
+  returns the payment status, the voucher code for the recipient and the Stellar transaction hash.
+- **`payX402Request()`** pays for any x402 v2 resource priced in USDC on Stellar.
 
-Ships ESM, CommonJS and TypeScript types. Requires Node.js 22.12 or later.
+You choose which Stellar account pays for each call. The SDK handles the whole x402 exchange: it sends the
+request, reads the `402` payment requirements, signs a Stellar payment, sends the request again with the
+payment, and reports the outcome.
 
-## Install
+- ESM and CommonJS, with TypeScript types included
+- Works with npm, Yarn (including Plug'n'Play) and pnpm
+- Never throws and never retries, so one call signs at most one payment
+- Signs with a secret key or with a wallet signer, so keys can stay out of your code
 
-The package is not published to a registry yet. Build a tarball in this folder:
+## Requirements
+
+- Node.js 22.12 or later
+- A Stellar account that holds USDC. On testnet, the account needs a USDC trustline and testnet USDC.
+- The URL of a ZipprPay payment service, for `sendPayment()`
+
+## Installation
 
 ```bash
-npm install
+npm install @zipprpay/agent-sdk
 ```
 
 ```bash
-npm pack
-```
-
-Then, in your app, install the tarball with your package manager:
-
-```bash
-npm install /path/to/zippr-agent-sdk-0.1.0.tgz
+yarn add @zipprpay/agent-sdk
 ```
 
 ```bash
-yarn add @zippr/agent-sdk@file:/path/to/zippr-agent-sdk-0.1.0.tgz
+pnpm add @zipprpay/agent-sdk
 ```
 
-```bash
-pnpm add /path/to/zippr-agent-sdk-0.1.0.tgz
-```
-
-## Send a payment
+## Quick start
 
 ```ts
-import { sendPayment } from '@zippr/agent-sdk';
+import { sendPayment } from '@zipprpay/agent-sdk';
 
 const result = await sendPayment({
-  payer: process.env.STELLAR_PRIVATE_KEY!, // the Stellar account that pays
-  serviceUrl: 'http://localhost:4000',
+  payer: process.env.STELLAR_SECRET_KEY!, // the Stellar account that pays
+  serviceUrl: 'https://payments.example.com', // your ZipprPay payment service
   recipient: 'alice@example.com',
-  amount: 0.25,
-  feePayer: 'sender', // adds the 0.3% fee on top; default is 'recipient'
+  amount: 0.25, // USDC
   memo: 'Lunch',
 });
 
 if (result.status === 'completed') {
-  console.log(result.voucherCode, result.transaction);
+  console.log('Voucher code:', result.voucherCode);
+  console.log('Transaction:', result.transaction);
 } else {
   console.error(result.status, result.error.code, result.error.message);
 }
 ```
 
-CommonJS works too: `const { sendPayment } = require('@zippr/agent-sdk');`
+With CommonJS:
 
-The promise resolves once the outcome is known. The functions **never throw** and **never retry**, so one call
-signs at most one payment.
+```js
+const { sendPayment } = require('@zipprpay/agent-sdk');
+```
+
+The promise resolves once the outcome of the payment is known. Payments run on Stellar testnet unless you set
+`network: 'stellar:pubnet'`.
 
 ## Payment status
 
+Every call resolves with a `status`. Check it before showing a result or offering to try again.
+
 | `status` | Meaning | Safe to try again? |
 |---|---|---|
-| `completed` | The payment settled and the service returned a voucher code. | Not needed |
+| `completed` | The payment settled on Stellar and the service returned a voucher code. | Not needed |
 | `failed` | The payer was not charged. | Yes |
-| `unknown` | A signed payment was sent, but the outcome was not confirmed. | **No.** Check first |
-| `paid_not_delivered` | The payment settled, but no voucher or successful response came back. | **No.** You would pay twice |
+| `unknown` | A signed payment was sent, but its outcome could not be confirmed. | **No.** Check first |
+| `paid_not_delivered` | The payment settled, but no voucher code or successful response came back. | **No.** It would pay twice |
 
-For `unknown`, look up `result.transaction` (when present) or the payer's account on a block explorer. A signed
-payment can still be submitted until it expires, shortly after the time limit the server sets.
+To resolve an `unknown` payment, look up `result.transaction` when it is present, or the payer's account, in a
+Stellar block explorer such as [Stellar Expert](https://stellar.expert/). A signed payment can still be
+submitted until it expires, shortly after the time limit set by the server.
 
-`failed` relies on the service following the x402 protocol: a refused request or rejected payment is not
-settled.
+A `failed` status assumes the server follows the x402 protocol, under which a refused request or a rejected
+payment is never settled.
 
-## `sendPayment` options
+## `sendPayment(options)`
+
+### Options
 
 | Option | Required | Default | Description |
 |---|---|---|---|
 | `payer` | Yes | | The Stellar account that pays: its secret key (`S...`) or a [signer](#signers). |
-| `serviceUrl` | Yes | | Base URL of the payment service. |
-| `recipient` | Yes | | Email address or phone number, or `{ type, value }`. |
-| `amount` | Yes | | USDC to send, before the fee. |
+| `serviceUrl` | Yes | | Base URL of the ZipprPay payment service. |
+| `recipient` | Yes | | Who receives the payment: an email address, a phone number, or `{ type, value }`. |
+| `amount` | Yes | | USDC to send before the fee, with up to 7 decimals. |
 | `memo` | No | | Description recorded with the payment. |
-| `feePayer` | No | `'recipient'` | `'sender'` adds the fee to the charge and reports it as `prepaid_fee`. |
-| `feeRate` | No | `0.003` | Fee fraction used when the sender pays. |
-| `maxAmountUsdc` | No | the amount charged | The most the payer will sign for. |
-| `endpointPath` | No | `/payment/send` | |
-| `network` | No | `stellar:testnet` | `stellar:testnet` or `stellar:pubnet`. |
-| `rpcUrl` | On pubnet | public testnet RPC | Soroban RPC URL. Must be `https`. |
-| `horizonUrl` | No | public Horizon | Used to estimate ledger close time. |
-| `headers` | No | | Extra request headers. |
-| `timeoutMs` | No | `120000` | Limit for the whole flow. |
-| `signal` | No | | `AbortSignal` to cancel. |
-| `fetch` | No | `globalThis.fetch` | Custom fetch implementation. |
+| `feePayer` | No | `'recipient'` | `'sender'` adds the fee on top of `amount`. `'recipient'` sends `amount` as is. |
+| `feeRate` | No | `0.003` | The fee as a fraction of `amount`, used when the sender pays. |
+| `maxAmountUsdc` | No | the amount charged | The most USDC the payer will sign for. |
+| `endpointPath` | No | `'/payment/send'` | Path of the payment endpoint on the service. |
+| `network` | No | `'stellar:testnet'` | `'stellar:testnet'` or `'stellar:pubnet'`. |
+| `rpcUrl` | On pubnet | public testnet RPC | Soroban RPC URL. Must use `https`. |
+| `horizonUrl` | No | public Horizon | Horizon URL, used to estimate ledger close time. |
+| `headers` | No | | Extra HTTP headers for the service, such as an API key. |
+| `timeoutMs` | No | `120000` | Time limit for the whole flow, in milliseconds. |
+| `signal` | No | | An `AbortSignal` that cancels the payment. |
+| `fetch` | No | `globalThis.fetch` | A custom `fetch` implementation. |
 
-The SDK does not apply product limits such as demochat's $0.50 maximum. Validate those in your app.
+A `recipient` string that contains `@` is sent as an email address, and any other string as a phone number.
+Whether a recipient type is accepted is up to the service.
 
-## Result fields
+The SDK does not enforce minimum or maximum amounts. Apply your product's limits before calling it.
+
+### Fees
+
+With `feePayer: 'sender'`, the fee is added to the amount charged and reported to the service as
+`prepaid_fee`. For `amount: 0.25` with the default rate, the payer is charged 0.25075 USDC and `feeUsdc` is
+0.00075.
+
+With the default `feePayer: 'recipient'`, the payer is charged exactly `amount`, and `feeUsdc` is 0.
+
+### Result
 
 | Field | Description |
 |---|---|
-| `status` | See [Payment status](#payment-status). |
-| `voucherCode` | Always set when `completed`. |
-| `transaction` | Stellar transaction hash. Always set when `completed`. |
-| `payer`, `network` | The paying address and network. |
-| `amountUsdc`, `feeUsdc` | Amount charged, including a sender-paid fee, and that fee. |
-| `payment` | What was signed: `amount` (7-decimal units), `asset`, `payTo`. |
-| `httpStatus`, `data` | Last response from the service. |
-| `error` | `{ code, message, reason? }` when not `completed`. |
+| `status` | `'completed'`, `'failed'`, `'unknown'` or `'paid_not_delivered'`. See [Payment status](#payment-status). |
+| `voucherCode` | The voucher code for the recipient. Always set when `completed`. |
+| `transaction` | The Stellar transaction hash. Always set when `completed`. |
+| `payer` | Address of the paying account. |
+| `network` | The Stellar network used. |
+| `amountUsdc` | USDC charged, including a fee paid by the sender. |
+| `feeUsdc` | The fee included in `amountUsdc`. |
+| `payment` | What was signed: `amount` in the token's smallest unit, `asset` and `payTo`. |
+| `httpStatus` | Status code of the last response from the service. |
+| `data` | Body of the last response from the service. |
+| `error` | `{ code, message, reason? }`. Set whenever `status` is not `completed`. |
 
-### Error codes
+## `payX402Request(options)`
 
-| Code | Meaning |
-|---|---|
-| `invalid_input`, `invalid_payer` | An argument is wrong. Nothing was requested. |
-| `request_failed` | Network error. |
-| `request_rejected` | The service refused the request. |
-| `invalid_payment_required` | The `402` response could not be read. |
-| `payment_not_requested` | The service answered without asking for payment. |
-| `spend_limit` | Price above the limit, or a token other than USDC. Nothing was signed. |
-| `insufficient_balance`, `missing_trustline` | An account cannot make or receive the transfer. |
-| `signing_failed` | The payment could not be built or signed. |
-| `payment_rejected`, `settlement_failed` | The server or network refused the payment. |
-| `settlement_unconfirmed`, `no_receipt` | Outcome unconfirmed. |
-| `service_error`, `voucher_missing` | Paid, but not delivered. |
-| `timeout`, `aborted` | Timed out or cancelled. |
+Pays for any x402 v2 resource that accepts USDC on Stellar with the `exact` scheme.
+
+```ts
+import { payX402Request } from '@zipprpay/agent-sdk';
+
+const result = await payX402Request<{ report: string }>({
+  payer: process.env.STELLAR_SECRET_KEY!,
+  url: 'https://api.example.com/paid/report',
+  maxAmountUsdc: '0.10',
+});
+
+if (result.status === 'completed') {
+  console.log(result.data?.report);
+}
+```
+
+It accepts `payer`, `network`, `rpcUrl`, `horizonUrl`, `headers`, `timeoutMs`, `signal` and `fetch` as described
+above, plus:
+
+| Option | Required | Default | Description |
+|---|---|---|---|
+| `url` | Yes | | Absolute URL of the resource. |
+| `method` | No | `'GET'` | HTTP method. |
+| `body` | No | | A string is sent as is; any other value is sent as JSON. |
+| `maxAmountUsdc` | No | `1` | The most USDC this request may cost. A higher price is not signed. |
+
+The result has the same fields as `sendPayment()`, except the voucher and fee fields, and `data` holds the
+resource's response. Its `status` can also be `'not_required'`, when the server answers successfully without
+asking for payment.
 
 ## Signers
 
-Instead of a secret key, `payer` can be any object that signs Soroban authorization entries
-([SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md)), so keys can stay in a
-wallet or signing service:
+Instead of a secret key, `payer` can be any signer that implements `signAuthEntry` from
+[SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md). This keeps keys in a
+wallet, a hardware device or a signing service:
 
 ```ts
-import type { ClientStellarSigner } from '@zippr/agent-sdk';
+import { sendPayment, type ClientStellarSigner } from '@zipprpay/agent-sdk';
 
 const payer: ClientStellarSigner = {
   address: 'G...',
   signAuthEntry: (authEntry, opts) => wallet.signAuthEntry(authEntry, opts),
 };
+
+const result = await sendPayment({ payer, serviceUrl, recipient, amount });
 ```
 
-## Any x402 resource
+A public address (`G...`) on its own cannot sign, and is rejected with the error code `invalid_payer`.
+
+## Errors
+
+Invalid arguments, network problems and rejected payments are reported in `result.error` rather than thrown.
+
+| `error.code` | Meaning |
+|---|---|
+| `invalid_input`, `invalid_payer` | An option is missing or invalid. Nothing was sent. |
+| `request_failed` | A network error, such as an unreachable service. |
+| `request_rejected` | The service refused the request. `message` gives its reason. |
+| `invalid_payment_required` | The `402` response could not be read. |
+| `payment_not_requested` | The service answered without asking for payment, so nothing was paid. |
+| `spend_limit` | The price exceeds `maxAmountUsdc`, or the asset is not USDC. Nothing was signed. |
+| `insufficient_balance` | The paying account does not hold enough USDC. |
+| `missing_trustline` | The payer or the payee has no USDC trustline. |
+| `signing_failed` | The payment could not be built or signed. |
+| `payment_rejected` | The server rejected the signed payment. |
+| `settlement_failed` | The payment could not be submitted to Stellar. |
+| `settlement_unconfirmed` | Settlement was not confirmed. The payment may still go through. |
+| `no_receipt` | The service answered successfully but sent no payment receipt. |
+| `service_error` | The payment settled, but the service then returned an error. |
+| `voucher_missing` | The payment settled, but no voucher code came back. |
+| `timeout` | `timeoutMs` passed. |
+| `aborted` | The `signal` was aborted. |
+
+When a server or facilitator gives a reason, it is in `error.reason`.
+
+## Timeouts and cancellation
 
 ```ts
-import { payX402Request } from '@zippr/agent-sdk';
+const controller = new AbortController();
 
-const result = await payX402Request<{ message: string }>({
-  payer: process.env.STELLAR_PRIVATE_KEY!,
-  url: 'http://localhost:4000/paid/example',
-  maxAmountUsdc: '0.50', // default: 1
+const result = await sendPayment({
+  payer,
+  serviceUrl,
+  recipient,
+  amount,
+  timeoutMs: 60_000,
+  signal: controller.signal,
 });
 ```
 
-It takes `url`, `method`, `headers` and `body` plus the common options above. The status values are the same,
-with one addition: `not_required` when the server answers successfully without asking for payment.
+Cancelling before the payment is sent gives `failed`. Cancelling or timing out after it was sent gives
+`unknown`, because the payment may still settle.
+
+## Mainnet
+
+Testnet is the default. To pay with real USDC, set the network and an RPC provider, since Stellar has no default
+public mainnet RPC. See [RPC providers](https://developers.stellar.org/docs/data/apis/rpc/providers).
+
+```ts
+const result = await sendPayment({
+  payer,
+  serviceUrl,
+  recipient,
+  amount,
+  network: 'stellar:pubnet',
+  rpcUrl: 'https://your-rpc-provider.example.com',
+});
+```
 
 ## Security
 
 - Keep secret keys on the server. Never ship one in browser or mobile code; use a wallet signer there.
-- Each payment is capped, limited to USDC, and only signed for the network you chose.
-- Redirects are refused, so a signed payment is not forwarded to another address.
-- Use `https` for the payment service outside local development.
-- There is no rate limiting or idempotency across calls. Prevent double submits in your app.
+- By default, `sendPayment()` only signs for the exact amount being sent. Payments are also limited to USDC and
+  to the network you chose.
+- Redirects are refused, so a signed payment is never forwarded to another address.
+- Use `https` for the payment service.
+- The SDK has no rate limiting and no idempotency across calls. Prevent double submissions in your app.
 
-## Using it in demochat
+## Example
 
-`lib/x402.ts` can become:
+The package includes a script that sends one payment from the command line, in
+`node_modules/@zipprpay/agent-sdk/examples/send-payment.mjs`:
 
-```ts
-import 'server-only';
-import { sendPayment as pay } from '@zippr/agent-sdk';
-import type { Draft } from './flow';
-
-export type PaymentOutcome = { ok: true; voucherCode: string } | { ok: false; error: string };
-
-export async function sendPayment(d: Draft): Promise<PaymentOutcome> {
-  const result = await pay({
-    payer: process.env.STELLAR_PRIVATE_KEY ?? '',
-    network: process.env.STELLAR_NETWORK === 'stellar:pubnet' ? 'stellar:pubnet' : 'stellar:testnet',
-    rpcUrl: process.env.STELLAR_RPC_URL || undefined,
-    serviceUrl: process.env.RESOURCE_SERVER_URL || 'http://localhost:3001',
-    endpointPath: process.env.ENDPOINT_PATH,
-    recipient: d.contact!,
-    amount: d.amount!,
-    feePayer: d.senderPaysFee ? 'sender' : 'recipient',
-    memo: d.memo,
-  });
-  return result.status === 'completed'
-    ? { ok: true, voucherCode: result.voucherCode }
-    : { ok: false, error: result.error.message };
-}
+```bash
+STELLAR_PRIVATE_KEY=S... RESOURCE_SERVER_URL=https://payments.example.com node node_modules/@zipprpay/agent-sdk/examples/send-payment.mjs alice@example.com 0.01
 ```
 
-The chat currently says "Type anything to start over" after any error. Check `result.status` and avoid inviting
-a retry for `unknown` or `paid_not_delivered`.
+## TypeScript
 
-To keep demochat's `MAX_PAYMENT_USDC` cap, check the amount before calling, or pass it as `maxAmountUsdc`
-(this loosens the default, which allows only the exact amount).
+All option and result types are exported, including `SendPaymentOptions`, `SendPaymentResult`,
+`X402RequestOptions`, `X402Result`, `PaymentStatus`, `PaymentErrorCode` and `ClientStellarSigner`. Results are
+discriminated unions, so checking `status === 'completed'` narrows `voucherCode` and `transaction` to strings.
 
-## Development
+## License
 
-| Command | Description |
-|---|---|
-| `npm run typecheck` | Type check |
-| `npm run build` | Build ESM, CommonJS and types into `dist/` |
-| `npm test` | Build and test (needs `openssl`) |
-| `npm run check:package` | Check the published package layout |
-
-Tests run the real signing code against a local mock Soroban RPC and mock payment service. They spend no funds
-and do not exercise on-chain settlement. For a live testnet payment, run
-[examples/send-payment.mjs](examples/send-payment.mjs).
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
